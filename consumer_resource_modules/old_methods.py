@@ -160,3 +160,130 @@ Created on Wed Nov 11 10:42:38 2026
                  self.rue = X_g
                  
                  self.growth = self.rue * self.consumption.T
+                 
+# %%
+
+#####################################################################
+
+# %%
+
+
+def max_le_2(community : Union["SL_CRM", "SL_SI_CRM", "ES_CRM"],
+             T : float,
+             initial_conditions : npt.NDArray,
+             separation : float = 1e-9,
+             dt : float = 1):
+    
+    '''
+    
+    Calculate the average maximum lyapunov exponent for a community.
+    See Sprott (1997, revised 2015) 'Numerical Calculation of Largest Lyapunov Exponent' 
+    for more details.
+    
+    Protocol:
+        (1) Extract initial species abundances from a simulation of lineage dynamics.
+        (2) Simulate community dynamics from aforementioned initial abundances for time = dt.
+        (3) Select an extant species, and perturbate its initial species abundance by separation.
+            Simulate community dynamics for time = dt.
+        (4) Measure the new degree of separation between the original trajectory and the
+            perturbated trajectory. This is d1:
+                d1 = [(N_1 - N_(1,perturbated))^2 + (N_2 - N_(2,perturbated))^2 + ...]
+        (5) Estimate the max. lyapunov exponent = (1/dt)*ln(|d1/separation|).
+        (6) Reset the perturbated trajectories species abundaces so that the 
+            original and perturbated trajectory are 'separation' apart:
+                x_normalised = x_end + (separation/d1)*(x_(perturbated,end)-x_end).
+        (7) Repeat steps 2, 4-6 n times, then calculate the average max. lyapunov exponent.
+    
+    Parameters
+    ----------
+    community : object of the Consumer_Resource_Model class
+        community, for which the max. le is being calculated
+    T : float
+        the max. time the max. lyapunov exponent is calculated over
+        No. iteractions = T/dt
+    initial_conditions : np.ndarray
+        the initial abundances/community composition to start calculating the max. le from
+    separation : float
+        the amount a community is perturbated. The default is 1e-9.
+    dt : float, optional
+    
+    Returns
+    -------
+    max_lyapunov_exponent : float
+        The average maximum lyapunov exponent calculate over T.
+    
+    '''
+    
+    # Initialise list of max. lyapunov exponents
+    log_d1d0 = []
+    
+    # Set initial conditions as population abundances at the end of lineage simulations
+    
+    # Set initial conditions of the original and perturbated trajectory
+    original_conditions = deepcopy(initial_conditions)
+    
+    perturbed_conditions = deepcopy(initial_conditions)
+    perturbed_conditions += separation/len(perturbed_conditions)
+    
+    current_time = 0
+    
+    # set max. and min. amounts trajectories can separate before the function stops
+    separation_dt = separation
+    separation_min = 1e-3 * separation
+    separation_max = 1e3 * separation
+    
+    for n in range(int(np.round(T/dt))):
+        
+        if separation_dt > separation_min and separation_dt < separation_max:
+            
+            # Simulate the original community trajectory for time = dt
+            simulation1 = community.simulate_community(dt, 1, init_cond_func='user supplied',
+                                                         assign = False,
+                                                         user_supplied_init_cond = 
+                                                         {'species' : original_conditions[:community.no_species],
+                                                          'resources' : original_conditions[community.no_species:]})
+            # Simulate the perturbated community trajectory for time = dt
+            simulation2 = community.simulate_community(dt, 1, init_cond_func='user supplied',
+                                                         assign = False,
+                                                         user_supplied_init_cond = 
+                                                         {'species' : perturbed_conditions[:community.no_species],
+                                                          'resources' : perturbed_conditions[community.no_species:]})
+            
+            # Get species abundances at the end of simulation from the original and perturbed trajectories
+            final_dynamics1 = simulation1[0].y[:,-1]
+            final_dynamics2 = simulation2[0].y[:,-1]
+            
+            # Calculated the new separation between the original and perturbated trajectory (d1)
+            separation_dt = np.sqrt(np.sum((final_dynamics1 - final_dynamics2)**2))
+            
+            # Calculate the max. lyapunov exponent
+            log_d1d0.append(np.log(separation_dt/(separation)))
+            
+            # Reset the original trajectory's species abundances to the species abundances at dt.
+            original_conditions = final_dynamics1
+             
+            # Reset the perturbated trajectory's species abundances so that the original
+            #    and perturbated community are 'separation' apart.
+            perturbed_conditions = final_dynamics1 + \
+                (final_dynamics2 - final_dynamics1)*(separation/separation_dt)
+                
+            current_time += dt
+            
+        else:
+            
+            break
+        
+    # Calculate average max. lyapunov exponent
+    max_lyapunov_exponent = (1/(current_time)) * np.sum(np.array(log_d1d0))
+    
+    return max_lyapunov_exponent
+
+##########################################################################
+
+    
+    
+    
+    
+    
+    
+    

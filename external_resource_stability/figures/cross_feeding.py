@@ -23,9 +23,10 @@ from simulation_functions import le_pivot_r
 
 # %%
 
-def load_clean_simulations(data_location):
+def load_clean_simulations(data_location = "MiCRM_rho_vs_sigma"):
     
-    full_location = "C:/Users/jamil/Documents/PhD/Data/MiCRM_rho_vs_sigma"
+    full_location = "C:/Users/jamil/Documents/PhD/Data/micrm_stability/" + \
+        data_location
     
     if full_location.endswith(".csv"):
     
@@ -259,7 +260,7 @@ def stability_diagram(df,
 
 # %%
 
-simulations, stability = load_clean_simulations("MiCRM_rho_vs_sigma")
+simulations, stability = load_clean_simulations("MiCRM_rho_vs_sigma_allpos")
 
 feasibility = feasible_region(simulations)
 

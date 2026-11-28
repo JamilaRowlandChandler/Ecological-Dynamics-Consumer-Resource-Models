@@ -26,80 +26,74 @@ sys.path.insert(0, 'C:/Users/jamil/Documents/PhD/Code Repositories/Ecological-Dy
 
 # %%
 
-M = 150
-mu = 50
-sigma = 50
-d = 1
-b = 1
-#rho = 0.001
-rhos = [1.0, 0.8, 0.6, 0.4, 0.2, 0.001] #[1.0, 0.9, 0.8, 0.7, 0.6]#[1.0, 0.8, 0.6, 0.4, 0.2, 0.001]
-cvs = []
-stability = []
+M = 50
+mu_c = 145
+sigma_c = 2
+rho = 0.5
+#mu_y = 1
+#sigma_y = 0.137
+n_init_cond = 25
 
-for rho in rhos:
-    
-    rho = 0.89
+community = Consumer_Resource_Model("Self-limiting resource supply",
+                                    M,
+                                    M)
 
-    community = Consumer_Resource_Model("Self-limiting resource supply",
-                                        M,
-                                        M)
+community.growth_consumption_rates('coupled by rho',
+                                   mu_c = mu_c/M,
+                                   sigma_c = sigma_c/np.sqrt(M),
+                                   mu_g = mu_c/M,
+                                   sigma_g = sigma_c/np.sqrt(M),
+                                   rho = rho)
+community.model_specific_rates()
+
+community.timescale_separation(epsilon_r = 10**-(1.5))
     
-    community.growth_consumption_rates('coupled by rho',
-                                       mu_c = mu/M,
-                                       sigma_c = sigma/np.sqrt(M),
-                                       mu_g = mu/M,
-                                       sigma_g = sigma/np.sqrt(M) + 0.01,
-                                       rho = rho)
-    community.model_specific_rates(death_method = "constant",
-                                   death_args = {'d' : d},
-                                   resource_growth_method = "constant",
-                                   resource_growth_args = {'b' : b})
+simulations = community.simulate_community(5000,
+                                           n_init_cond,
+                                           assign=False,
+                                           init_cond_func='user-supplied',
+                                           initial_conditions=[np.random.uniform(low=0.0,
+                                                                                 high=1.0,
+                                                                                 size=(M, n_init_cond)),
+                                                               np.random.uniform(low=0.0,
+                                                                                 high=1.0,
+                                                                                 size=(M, n_init_cond))])
+
+fig, axs = plt.subplots(5, 5,
+                        figsize=(15, 15),
+                        layout="constrained",
+                        sharex=True,
+                        sharey=True)
+
+for ax, sim in zip(axs.flatten(),
+                   simulations):
+
+    ax.plot(sim.t[20:],
+            sim.y[:M, 20:].T)
+plt.show()
+
+#community.calculate_community_properties() 
+
+#community.lyapunov_exponent = max_le(community,
+#                                     simulation_rawparam.y[:, -1],
+#                                     T = 1000,
+#                                     perturbation = 1e-6)
+#stability.append(community.lyapunov_exponent)
+
+
+#community.consumption = np.abs(community.consumption)
+#community.growth = np.abs(community.growth)
+
+#simulation_absparam = community.simulate_community(4000, 1, assign=False)[0]
+
+#fig, (ax1, ax2) = plt.subplots(1, 2, sharex = True)
+       
+#ax1.plot(simulation_rawparam.t,
+#         simulation_rawparam.y[:M, :].T)
+#ax2.plot(simulation_absparam.t,
+#         simulation_absparam.y[:M, :].T)
+#plt.show()s
     
-    #print(len(np.where((community.consumption.flatten() < 0) & \
-    #                   (community.growth.T.flatten() > 0))[0]))
-    
-    #community.consumption = np.abs(community.consumption)
-    #community.growth = np.abs(community.growth)
-        
-    simulation_rawparam = community.simulate_community(4000, 1, assign=False)[0]
-    
-    plt.plot(simulation_rawparam.t,
-             simulation_rawparam.y[:M, :].T)
-    plt.show()
-    
-    #community.calculate_community_properties() 
-    
-    community.lyapunov_exponent = max_le(community,
-                                         simulation_rawparam.y[:, -1],
-                                         T = 1000,
-                                         perturbation = 1e-6)
-    stability.append(community.lyapunov_exponent)
-    
-    
-    #community.consumption = np.abs(community.consumption)
-    #community.growth = np.abs(community.growth)
-    
-    #simulation_absparam = community.simulate_community(4000, 1, assign=False)[0]
-    
-    #fig, (ax1, ax2) = plt.subplots(1, 2, sharex = True)
-           
-    #ax1.plot(simulation_rawparam.t,
-    #         simulation_rawparam.y[:M, :].T)
-    #ax2.plot(simulation_absparam.t,
-    #         simulation_absparam.y[:M, :].T)
-    #plt.show()s
-    
-    end_survivors = np.apply_along_axis(lambda x : np.any(x > 1e-4),
-                                        1,
-                                        simulation_rawparam.y[:, -50:]) 
-    
-    survivor_y = simulation_rawparam.y[end_survivors, -50:]
-    
-    cvs.append(np.mean(np.std(survivor_y)/ np.mean(survivor_y)))
-    
-print(np.array(cvs),
-      "\n",
-      np.array(stability))
 
 # %%
 
@@ -287,15 +281,15 @@ def correlated_lognormals(S, M,
 #                                          mu,
 #                                          sigma)
 
-S = 149
+S = 150
 M = 150
 mu = 50
 sigma = 12.0
-rho = 0.6
+rho = 1.0
 d = 1
 b = 3.0
 o = 0.05
-p=0.7
+#p = 0.7
 
 community = Consumer_Resource_Model("MiCRM", S, M)
 
@@ -316,9 +310,9 @@ print("rho = ",
       pearsonr(community.consumption.T.flatten(), 
                community.growth.flatten())[0])
                                    
-consumption_preferences = np.random.binomial(1, p, size=(M,S))
-community.consumption = community.consumption * consumption_preferences
-community.growth = community.growth * consumption_preferences.T            
+#consumption_preferences = np.random.binomial(1, p, size=(M,S))
+#community.consumption = community.consumption * consumption_preferences
+#community.growth = community.growth * consumption_preferences.T            
                                    
 community.metabolic_rates(#energy_method = 'user-supplied',
                           #energy_args = {'w' : np.random.uniform(0.1, 1, 
