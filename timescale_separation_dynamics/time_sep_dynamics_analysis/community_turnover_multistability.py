@@ -15,8 +15,10 @@ from tqdm import tqdm
 from typing import Literal, Union
 import numpy.typing as npt
 from copy import deepcopy
-import itertools
 from pathlib import Path
+import signal
+import traceback
+from contextlib import contextmanager
 
 # %%
 
@@ -32,7 +34,35 @@ DATA_DIR = str(REPO_DATA_ROOT / "data")
 sys.path.insert(0, str(REPO_ROOT / "consumer_resource_modules"))
 from models import Consumer_Resource_Model
 from community_level_properties import dynamical_stats
-    
+
+sys.path.insert(0, str(REPO_ROOT / "external_resource_stability"))
+from complete_simulation_functions_cluster import SimulationError, simulate_or_raise
+
+# %%
+
+class SimulationTimeout(Exception):
+    pass
+
+@contextmanager
+def time_limit(seconds):
+
+    # SIGALRM doesn't exist on Windows, so there's no timeout in local runs
+    if seconds is None or not hasattr(signal, "SIGALRM"):
+        yield
+        return
+
+    def handler(signum, frame):
+        raise SimulationTimeout(f"exceeded {seconds} s")
+
+    previous = signal.signal(signal.SIGALRM, handler)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)       # cancel the alarm
+        signal.signal(signal.SIGALRM, previous)
+        
 # %%
 
 def extract_parameters(base_community : Literal["SL_CRM"]) -> dict:
@@ -118,13 +148,53 @@ def timescale_dynamics(parameters : dict,
         community.timescale_separation(epsilon_s = epsilon)
         
     # run simulations from randomly generated initial abundances
-    community.simulate_community(t_end = 7000,
-                                 no_init_cond = n_states)
+    simulate_or_raise(community,
+                      t_end = 7000,
+                      no_init_cond = n_states)
+    
+    #community.simulate_community(t_end = 7000,
+    #                             no_init_cond = n_states)
     
     dynamical_statistics = dynamical_stats(community)
     
     return dict(M = M,
                 epsilon = epsilon) | dynamical_statistics
+
+
+def timescale_dynamics_safe(parameters,
+                            fast_variable,
+                            timeout=600,
+                            n_states=25):
+
+    base = dict(M=parameters['no_resources'], epsilon=parameters['epsilon'])
+    
+    stat_keys = ['community_turnover',
+                 'distance_between_sims',
+                 'n_unique_states',
+                 'mean_phiR_cum',
+                 'mean_phiN_cum']
+
+
+    try:
+        with time_limit(timeout):
+            
+            result = timescale_dynamics(parameters,
+                                        fast_variable,
+                                        n_states)
+
+        return base | result | dict(status='ok')
+
+    except SimulationTimeout:
+        status = 'timeout'
+
+    except SimulationError:
+        status = 'solver_failed'
+
+    except Exception as error:
+        status = f'error: {type(error).__name__}'
+        traceback.print_exc()
+
+    return base | dict.fromkeys(stat_keys, np.nan)
 
 # %%
 
@@ -164,8 +234,8 @@ def CRM_timescale_dynamics(CRM_directory : str,
     
     parameters_chunk = parameters[task_id - 1::n_tasks]
                     
-    dynamics_list = [timescale_dynamics(parm_chunk,
-                                        fast_variable)
+    dynamics_list = [timescale_dynamics_safe(parm_chunk,
+                                             fast_variable)
                      for parm_chunk in tqdm(parameters_chunk,
                                             leave = True,
                                             position = 0,

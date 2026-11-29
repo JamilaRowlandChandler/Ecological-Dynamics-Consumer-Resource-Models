@@ -615,9 +615,7 @@ def pool_vec_magnitude(vector,
 # %%
 
 def dynamical_stats(community, 
-                    timewindow : list(int, int) = [150, -1],
-                    cluster_method : Union[Literal["naive"],
-                                           Literal["cluster"]] = "cluster"):
+                    timewindow : list(int, int) = [150, -1]):
     
     abundances = [sol.y[:, timewindow[0]:timewindow[1]].T
                   for sol in community.ODE_sols]
@@ -628,8 +626,10 @@ def dynamical_stats(community,
     within_between_sim = norm_similarity_between_simulations(dist_sims, 
                                                              within_sim)
     
-    n_unique_states = n_community_states(dist_sims,
-                                         cluster_method)
+    #n_unique_states = n_community_states(dist_sims,
+    #                                     cluster_method)
+    
+    n_unique_states = n_community_states(within_between_sim)
     
     turnover_stats = dict(community_turnover = np.mean(within_sim),
                           distance_between_sims = \
@@ -708,28 +708,43 @@ def mean_cosine_distance(array0,
     
     return np.nanmean(cosine_array) 
 
-def n_community_states(dist_sims,
-                       method="naive"):
+#def n_community_states(dist_sims,
+#                       method="naive"):
      
-    match method:
+#    match method:
         
-        case "naive":
+#        case "naive":
             
-            unique_states = len(np.unique(np.round(dist_sims,
-                                                   1),
-                                          axis=0))
+#            unique_states = len(np.unique(np.round(dist_sims,
+#                                                   1),
+#                                          axis=0))
         
-        case "cluster":
+#        case "cluster":
             
-            Z = linkage(squareform(dist_sims,
-                                   checks=False),
-                        method='average')
+#            Z = linkage(squareform(dist_sims,
+#                                   checks=False),
+#                        method='average')
             
-            labels = fcluster(Z,
-                              t=0.2,
-                              criterion='distance')
-            unique_states = len(np.unique(labels))
+#            labels = fcluster(Z,
+#                              t=0.2,
+#                              criterion='distance')
+#            unique_states = len(np.unique(labels))
     
+#    return unique_states
+
+def n_community_states(E,
+                       threshold=0.05):
+
+    E = np.clip(np.nan_to_num(E, nan=np.inf), 0, None)
+    np.fill_diagonal(E, 0)
+
+    Z = linkage(squareform(E, checks=False), method='average')
+    labels = fcluster(Z,
+                      t=threshold,
+                      criterion='distance')
+    
+    unique_states = len(np.unique(labels))
+
     return unique_states
 
 def total_community_diversity(M, 
