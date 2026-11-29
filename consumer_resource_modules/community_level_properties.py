@@ -637,7 +637,7 @@ def dynamical_stats(community,
                                                                  dtype=bool)]),
                               n_unique_states = n_unique_states)
     
-    cumulative_diversity = total_community_diversity(community.M,
+    cumulative_diversity = total_community_diversity(community.no_resources,
                                                      abundances)
     
     mean_cum_diversity = dict(mean_phiR_cum = np.mean(cumulative_diversity['phiR_overtime']),
@@ -655,22 +655,42 @@ def norm_similarity_between_simulations(dist_sims,
     
     return within_between_sim
 
-def cosine_distance_matrix(arrays):
+#def cosine_distance_matrix(arrays):
     
-    n = len(arrays)
-    indices_i, indices_j = np.triu_indices(n) #,
+#    n = len(arrays)
+#    indices_i, indices_j = np.triu_indices(n) #,
                                            #k=1)
 
-    distance_vals = np.array([mean_cosine_distance(arrays[i],
-                                                   arrays[j])
-                              for i, j in zip(indices_i,
-                                              indices_j)])
+#    distance_vals = np.array([mean_cosine_distance(arrays[i],
+#                                                   arrays[j])
+#                              for i, j in zip(indices_i,
+#                                              indices_j)])
 
-    distances = np.zeros((n, n))
-    distances[indices_i, indices_j] = distance_vals
-    distances[indices_j, indices_i] = distance_vals  
+#    distances = np.zeros((n, n))
+#    distances[indices_i, indices_j] = distance_vals
+#    distances[indices_j, indices_i] = distance_vals  
     
-    return distances
+#    return distances
+
+def cosine_distance_matrix(arrays):
+    
+    def mean_cosine_dist_local(array):
+        
+        with np.errstate(invalid='ignore', divide='ignore'):
+            
+            distance =  np.nanmean(array / np.linalg.norm(array,
+                                                          axis=1,
+                                                          keepdims=True),
+                                   axis=0)
+            
+        return distance
+            
+            
+    
+    mean_distances = np.array([mean_cosine_dist_local(array)
+                               for array in arrays])
+   
+    return 1 - mean_distances @ mean_distances.T 
 
 def mean_cosine_distance(array0,
                          array1 = None):
@@ -713,18 +733,34 @@ def n_community_states(dist_sims,
     return unique_states
 
 def total_community_diversity(M, 
-                              abundances):
+                              abundances,
+                              axis=1):
     
-    def total_diversity(y):
+    def total_diversity(y,
+                        axis):
         
-        return np.any(y > 1e-4, axis = 1).sum()/y.shape[0]
+        return np.any(y > 1e-4, axis=axis).sum()/y.shape[0]
     
-    return {'phiR_overtime' : [total_diversity(abundance[M:])
-                               for abundance in abundances],
-            'phiN_overtime' : [total_diversity(abundances[:M])
-                               for abundance in abundances]}
+    if axis == 0:
         
-    
+        return {'phiR_overtime' : [total_diversity(abundance[M:, :],
+                                                   axis)
+                                   for abundance in abundances],
+                'phiN_overtime' : [total_diversity(abundances[:M, :],
+                                                   axis)
+                                   for abundance in abundances]}
 
+    
+    elif axis == 1:
+        
+        return {'phiR_overtime' : [total_diversity(abundance[:, M:],
+                                                   axis)
+                                   for abundance in abundances],
+                'phiN_overtime' : [total_diversity(abundances[:, :M],
+                                                   axis)
+                                   for abundance in abundances]}
+
+    
+    
 
 

@@ -76,7 +76,7 @@ def separate_parameter_timescales(base_community : Literal["SL_CRM"],
 
 def timescale_dynamics(parameters : dict,
                        fast_variable : Literal["resources",
-                                               "consumers"],
+                                               "species"],
                        n_states : int = 25) -> any:
     
     M = parameters['no_resources']
@@ -148,28 +148,6 @@ def CRM_timescale_dynamics(CRM_directory : str,
                                for CRM_community in CRM_communities]).flatten()
         
         return parameters
-
-
-    def read_call_timescale_separate(full_CRM_directory : str,
-                                     epsilons : npt.NDArray):
-        
-        # read in consumer-resource model (CRM) communities
-        CRM_communities = pd.read_pickle(full_CRM_directory)
-        
-        parameters_sep_by_eps = np.array([separate_parameter_timescales(CRM_community,
-                                                                        epsilons)
-                                          for CRM_community in CRM_communities]).flatten()
-        
-        
-        CRM_ts_communities = [timescale_dynamics(parameters,
-                                                 fast_variable)
-                              for parameters in
-                              tqdm(parameters_sep_by_eps,
-                                   leave = True,
-                                   position = 1,
-                                   total = len(parameters_sep_by_eps))]
-        
-        return CRM_ts_communities
     
     ###################################################################################
     
@@ -186,22 +164,21 @@ def CRM_timescale_dynamics(CRM_directory : str,
     
     parameters_chunk = parameters[task_id - 1::n_tasks]
                     
-    dynamics_list = list(itertools.chain.from_iterable([timescale_dynamics(parm_chunk,
-                                                                           fast_variable)
-                                                        for parm_chunk in
-                                                        tqdm(parameters_chunk,
-                                                             leave = True,
-                                                             position = 0,
-                                                             total = len(parameters_chunk))]))
+    dynamics_list = [timescale_dynamics(parm_chunk,
+                                        fast_variable)
+                     for parm_chunk in tqdm(parameters_chunk,
+                                            leave = True,
+                                            position = 0,
+                                            total = len(parameters_chunk))]
     
-    dynamics_df = pd.DataFrame(dynamics_list).to_dict(orient="list")
+    dynamics_df = pd.DataFrame(dynamics_list)
     
     if not os.path.exists(DATA_DIR):
         
         os.makedirs(DATA_DIR,
                     exist_ok=True)
     
-    dynamics_df.to_csv(DATA_DIR)
+    dynamics_df.to_csv(DATA_DIR + "/simulations_{task_id}.csv")
     
 # %%
 
@@ -215,4 +192,6 @@ if __name__ == "__main__":
     dynamics = CRM_timescale_dynamics(CRM_directory = "resource_diversity_stability/M_vs_mu_c",
                                       epsilons = epsilons,
                                       resource_pool_sizes = np.arange(50, 275, 25),
-                                      mu_c = 145)
+                                      mu_c = 145,
+                                      task_id = task_id,
+                                      n_tasks = n_tasks)
