@@ -735,7 +735,7 @@ def mean_cosine_distance(array0,
 def n_community_states(E,
                        threshold=0.05):
 
-    E = np.clip(np.nan_to_num(E, nan=np.inf), 0, None)
+    E = np.clip(np.nan_to_num(E, nan=1e5), 0, None)
     np.fill_diagonal(E, 0)
 
     Z = linkage(squareform(E, checks=False), method='average')
@@ -761,7 +761,7 @@ def total_community_diversity(M,
         return {'phiR_overtime' : [total_diversity(abundance[M:, :],
                                                    axis)
                                    for abundance in abundances],
-                'phiN_overtime' : [total_diversity(abundances[:M, :],
+                'phiN_overtime' : [total_diversity(abundance[:M, :],
                                                    axis)
                                    for abundance in abundances]}
 
@@ -771,7 +771,7 @@ def total_community_diversity(M,
         return {'phiR_overtime' : [total_diversity(abundance[:, M:],
                                                    axis)
                                    for abundance in abundances],
-                'phiN_overtime' : [total_diversity(abundances[:, :M],
+                'phiN_overtime' : [total_diversity(abundance[:, :M],
                                                    axis)
                                    for abundance in abundances]}
 

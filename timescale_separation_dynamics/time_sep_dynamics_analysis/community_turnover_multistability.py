@@ -30,6 +30,7 @@ REPO_ROOT = HERE.parents[2]               # repo root
 REPO_DATA_ROOT = HERE.parents[3]
 
 DATA_DIR = str(REPO_DATA_ROOT / "data")
+SAVE_DATA_DIR =str(REPO_DATA_ROOT / "data" / "timescale_sep_dynamics")
 
 sys.path.insert(0, str(REPO_ROOT / "consumer_resource_modules"))
 from models import Consumer_Resource_Model
@@ -149,8 +150,8 @@ def timescale_dynamics(parameters : dict,
         
     # run simulations from randomly generated initial abundances
     simulate_or_raise(community,
-                      t_end = 7000,
-                      no_init_cond = n_states)
+                      7000,
+                      n_states)
     
     #community.simulate_community(t_end = 7000,
     #                             no_init_cond = n_states)
@@ -182,7 +183,7 @@ def timescale_dynamics_safe(parameters,
                                         fast_variable,
                                         n_states)
 
-        return base | result | dict(status='ok')
+        return base | result
 
     except SimulationTimeout:
         status = 'timeout'
@@ -243,12 +244,12 @@ def CRM_timescale_dynamics(CRM_directory : str,
     
     dynamics_df = pd.DataFrame(dynamics_list)
     
-    if not os.path.exists(DATA_DIR):
+    if not os.path.exists(SAVE_DATA_DIR):
         
-        os.makedirs(DATA_DIR,
+        os.makedirs(SAVE_DATA_DIR,
                     exist_ok=True)
     
-    dynamics_df.to_csv(DATA_DIR + "/simulations_{task_id}.csv")
+    dynamics_df.to_csv(SAVE_DATA_DIR + f"/simulations_{task_id}.csv")
     
 # %%
 
