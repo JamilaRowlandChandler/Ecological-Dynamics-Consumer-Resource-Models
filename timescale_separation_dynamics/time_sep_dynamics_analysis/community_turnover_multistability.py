@@ -93,9 +93,11 @@ def separate_timescales(parameters : dict,
 # %%
 
 def separate_parameter_timescales(base_community : Literal["SL_CRM"],
-                                  epsilons : Union[list[float], npt.NDArray]):
+                                  epsilons : Union[list[float], npt.NDArray],
+                                  idx : int):
     
     base_parameters = extract_parameters(base_community)
+    base_parameters["idx"] = idx
     
     parameters_sep_by_eps = [separate_timescales(base_parameters,
                                                  epsilon)
@@ -109,7 +111,7 @@ def timescale_dynamics(parameters : dict,
                        fast_variable : Literal["resources",
                                                "species"],
                        n_states : int = 25) -> any:
-    
+      
     M = parameters['no_resources']
     
     mu_c = parameters['mu_c']
@@ -158,16 +160,38 @@ def timescale_dynamics(parameters : dict,
     
     dynamical_statistics = dynamical_stats(community)
     
-    return dict(M = M,
-                epsilon = epsilon) | dynamical_statistics
+    return dynamical_statistics
 
 
 def timescale_dynamics_safe(parameters,
                             fast_variable,
                             timeout=600,
                             n_states=25):
+    
+    idx = parameters["idx"]
+    M = parameters['no_resources']
+    mu_c = parameters['mu_c']
+    sigma_c = parameters['sigma_c']
+    mu_y = parameters['mu_g']
+    sigma_y = parameters['sigma_g']
+    epsilon = parameters['epsilon']
+    
+    if fast_variable == "resources":
+    
+        epsilon_dict = dict(epsilon_r = epsilon, 
+                            epsilon_s = 0.0)
+        
+    elif fast_variable == "species":
+        
+        epsilon_dict = dict(epsilon_r = 0.0, 
+                            epsilon_s = epsilon)
 
-    base = dict(M=parameters['no_resources'], epsilon=parameters['epsilon'])
+    base = dict(idx = idx,
+                M = M, 
+                mu_c = np.round(mu_c * M, 4),
+                sigma_c = np.round(sigma_c * np.sqrt(M), 4),
+                mu_y = mu_y,
+                sigma_y = sigma_y) | epsilon_dict 
     
     stat_keys = ['community_turnover',
                  'distance_between_sims',
@@ -213,8 +237,9 @@ def CRM_timescale_dynamics(CRM_directory : str,
         CRM_communities = pd.read_pickle(directory)
         
         parameters = np.array([separate_parameter_timescales(CRM_community,
-                                                             epsilons)
-                               for CRM_community in CRM_communities]).flatten()
+                                                             epsilons, 
+                                                             idx)
+                               for (idx, CRM_community) in enumerate(CRM_communities)]).flatten()
         
         return parameters
     
