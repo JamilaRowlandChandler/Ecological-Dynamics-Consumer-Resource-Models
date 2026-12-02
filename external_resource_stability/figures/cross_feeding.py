@@ -233,7 +233,7 @@ def stability_diagram(df,
     
        
     fig, axs = plt.subplots(1, 1,
-                            figsize = (3, 2), #(8, 5),
+                            figsize = (2.64, 1.945), #(8, 5),
                             layout = "constrained")
     
     stability_plot(stability,
@@ -251,16 +251,16 @@ def stability_diagram(df,
     axs.set_facecolor('white')
          
 
-    #plt.savefig("C:/Users/jamil/Documents/PhD/Figures/externally_supplied_resources/simulations_rho_sigma_large_mu.png",
-    #            bbox_inches='tight')
-    #plt.savefig("C:/Users/jamil/Documents/PhD/Figures/externally_supplied_resources/simulations_rho_sigma_large_mu.svg",
-    #            bbox_inches='tight')
+    plt.savefig("C:/Users/jamil/Documents/PhD/Figures/externally_supplied_resources/simulations_rho_sigma_crossfeeding.png",
+                bbox_inches='tight')
+    plt.savefig("C:/Users/jamil/Documents/PhD/Figures/externally_supplied_resources/simulations_rho_sigma_crossfeeding.svg",
+                bbox_inches='tight')
                  
     plt.show()
 
 # %%
 
-simulations, stability = load_clean_simulations("MiCRM_rho_vs_sigma_allpos")
+simulations, stability = load_clean_simulations("MiCRM_rho_vs_sigma")
 
 feasibility = feasible_region(simulations)
 

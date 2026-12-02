@@ -30,7 +30,7 @@ REPO_ROOT = HERE.parents[2]               # repo root
 REPO_DATA_ROOT = HERE.parents[3]
 
 DATA_DIR = str(REPO_DATA_ROOT / "data")
-SAVE_DATA_DIR =str(REPO_DATA_ROOT / "data" / "timescale_sep_dynamics")
+SAVE_DATA_DIR =str(REPO_DATA_ROOT / "data" / "timescale_separation")
 
 sys.path.insert(0, str(REPO_ROOT / "consumer_resource_modules"))
 from models import Consumer_Resource_Model
@@ -225,9 +225,7 @@ def CRM_timescale_dynamics(CRM_directory : str,
     full_CRM_directory = DATA_DIR + "/" + CRM_directory
                                        
     # generate filenames based on mu_c
-    filenames = ["simulations_" + \
-                 str(M) + "_" + str(np.round(mu_c/M, 4))
-                 for M in resource_pool_sizes]
+    filenames = os.listdir(full_CRM_directory)
         
     parameters = np.concatenate([timescale_param_from_file(full_CRM_directory + "/" + filename + ".pkl",
                                                            epsilons)
@@ -260,9 +258,7 @@ if __name__ == "__main__":
 
     epsilons = 10.0**np.array([-5.0, 1.0])
     
-    dynamics = CRM_timescale_dynamics(CRM_directory = "resource_diversity_stability/M_vs_mu_c",
+    dynamics = CRM_timescale_dynamics(CRM_directory = "M_vs_mu_c",
                                       epsilons = epsilons,
-                                      resource_pool_sizes = np.arange(50, 275, 25),
-                                      mu_c = 145,
                                       task_id = task_id,
                                       n_tasks = n_tasks)
