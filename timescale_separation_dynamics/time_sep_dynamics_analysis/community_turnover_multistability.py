@@ -29,8 +29,8 @@ TIMESCALE_DIR = HERE.parents[1]            # timescale_separation_dynamics
 REPO_ROOT = HERE.parents[2]               # repo root
 REPO_DATA_ROOT = HERE.parents[3]
 
-DATA_DIR = str(REPO_DATA_ROOT / "data")
-SAVE_DATA_DIR =str(REPO_DATA_ROOT / "data" / "timescale_separation")
+DATA_DIR = str(REPO_DATA_ROOT / "data" / "timescale_separation")
+SAVE_DATA_DIR = str(REPO_DATA_ROOT / "turnover_multistability")
 
 sys.path.insert(0, str(REPO_ROOT / "consumer_resource_modules"))
 from models import Consumer_Resource_Model
@@ -201,8 +201,6 @@ def timescale_dynamics_safe(parameters,
 
 def CRM_timescale_dynamics(CRM_directory : str,
                            epsilons,
-                           resource_pool_sizes,
-                           mu_c,
                            fast_variable : Literal["resources",
                                                    "species"] = "resources",
                            task_id : int = 1,
@@ -225,9 +223,11 @@ def CRM_timescale_dynamics(CRM_directory : str,
     full_CRM_directory = DATA_DIR + "/" + CRM_directory
                                        
     # generate filenames based on mu_c
-    filenames = os.listdir(full_CRM_directory)
+    filenames = sorted(f 
+                       for f in os.listdir(full_CRM_directory) 
+                       if f.endswith(".pkl"))
         
-    parameters = np.concatenate([timescale_param_from_file(full_CRM_directory + "/" + filename + ".pkl",
+    parameters = np.concatenate([timescale_param_from_file(full_CRM_directory + "/" + filename,
                                                            epsilons)
                                  for filename in filenames])
     
