@@ -14,6 +14,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.integrate import solve_ivp
 from scipy.stats import pearsonr
+from scipy.spatial.distance import cdist
 from typing import Union, Literal, TypedDict
 
 from models import SL_CRM, ES_CRM
@@ -538,24 +539,45 @@ class eLV_SL(eLVMethods, ParametersInterface):
                 
                 self.other_parameter_methods(p_method, p_args, p_label, dims)
     
-    def generate_elv_parameters(self):
+    def generate_elv_parameters(self,
+                                normalise : bool = False):
         
-        if hasattr(self, "consumption") is True:
-        
-            if hasattr(self, "resource_pa") is True:
-                
-                self.r = np.sum((self.growth * self.b * self.resource_pa),
-                                axis = 1) - self.d
-                
-                self.interaction_matrix = np.dot(self.growth,
-                                                 (self.consumption.T * self.resource_pa).T)
+        if hasattr(self, "consumption") is True: 
+             
+            survive_resource = getattr(self,
+                                       "resource_pa",
+                                       np.ones(self.no_resources)).astype(bool)
             
+            growth = self.growth
+            consumption = self.consumption
+            
+            mean_growth = np.mean(growth.flatten())
+            mean_consumption = np.mean(consumption.flatten())
+            
+            growth = growth[:, survive_resource]
+            consumption = consumption[survive_resource, :]
+            b = self.b[survive_resource]
+            d = self.d
+            
+            if normalise is True:
+                
+                rescale_growth = growth - mean_growth
+                rescale_consumption = consumption - mean_consumption
+                
+                norm_g = np.linalg.norm(rescale_growth, axis=1)
+                norm_c = np.linalg.norm(rescale_consumption, axis=0)
+    
+                r = ((rescale_growth @ b) - d) / norm_g
+
+                interaction_matrix = np.dot(rescale_growth, rescale_consumption) / \
+                                        np.outer(norm_g, norm_c)
             else:
                 
-                self.r = np.sum((self.growth * self.b), axis = 1) - self.d
-                
-                self.interaction_matrix = np.dot(self.growth,
-                                                 (self.consumption.T).T)
+                r = (growth @ b) - d
+                interaction_matrix = np.dot(growth, consumption.T)
+            
+            self.r = r
+            self.interaction_matrix = interaction_matrix
                 
         else:
             
@@ -563,6 +585,7 @@ class eLV_SL(eLVMethods, ParametersInterface):
                             "you can call this method. Please use elv_from_crm() " + \
                             "or growth_consumption_rates() + model_specific_rates() " + \
                             "do to this.")
+        
 
 # %%
 

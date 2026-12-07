@@ -30,7 +30,7 @@ REPO_ROOT = HERE.parents[2]               # repo root
 REPO_DATA_ROOT = HERE.parents[3]
 
 DATA_DIR = str(REPO_DATA_ROOT / "data" / "timescale_separation")
-SAVE_DATA_DIR = str(REPO_DATA_ROOT / "turnover_multistability")
+SAVE_DATA_DIR = DATA_DIR + "/turnover_multistability"
 
 sys.path.insert(0, str(REPO_ROOT / "consumer_resource_modules"))
 from models import Consumer_Resource_Model
@@ -206,7 +206,7 @@ def timescale_dynamics_safe(parameters,
             result = timescale_dynamics(parameters,
                                         fast_variable,
                                         n_states)
-
+        
         return base | result
 
     except SimulationTimeout:
@@ -281,7 +281,7 @@ if __name__ == "__main__":
     task_id = int(sys.argv[1])
     n_tasks = int(sys.argv[2])
 
-    epsilons = 10.0**np.array([-5.0, 1.0])
+    epsilons = 10.0**np.arange(-5.0, 1.0, 1.0)
     
     dynamics = CRM_timescale_dynamics(CRM_directory = "M_vs_mu_c",
                                       epsilons = epsilons,

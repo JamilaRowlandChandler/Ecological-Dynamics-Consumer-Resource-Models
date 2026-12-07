@@ -626,9 +626,6 @@ def dynamical_stats(community,
     within_between_sim = norm_similarity_between_simulations(dist_sims, 
                                                              within_sim)
     
-    #n_unique_states = n_community_states(dist_sims,
-    #                                     cluster_method)
-    
     n_unique_states = n_community_states(within_between_sim)
     
     turnover_stats = dict(community_turnover = np.mean(within_sim),
@@ -654,23 +651,6 @@ def norm_similarity_between_simulations(dist_sims,
     np.fill_diagonal(within_between_sim, 0)
     
     return within_between_sim
-
-#def cosine_distance_matrix(arrays):
-    
-#    n = len(arrays)
-#    indices_i, indices_j = np.triu_indices(n) #,
-                                           #k=1)
-
-#    distance_vals = np.array([mean_cosine_distance(arrays[i],
-#                                                   arrays[j])
-#                              for i, j in zip(indices_i,
-#                                              indices_j)])
-
-#    distances = np.zeros((n, n))
-#    distances[indices_i, indices_j] = distance_vals
-#    distances[indices_j, indices_i] = distance_vals  
-    
-#    return distances
 
 def cosine_distance_matrix(arrays):
     
@@ -708,6 +688,67 @@ def mean_cosine_distance(array0,
     
     return np.nanmean(cosine_array) 
 
+def n_community_states(E,
+                       threshold=0.05):
+
+    E = np.clip(np.nan_to_num(E, nan=1e5), 0, None)
+    np.fill_diagonal(E, 0)
+
+    Z = linkage(squareform(E, checks=False), method='average')
+    labels = fcluster(Z,
+                      t=threshold,
+                      criterion='distance')
+    
+    unique_states = len(np.unique(labels))
+
+    return unique_states
+
+def total_community_diversity(M, 
+                              abundances,
+                              axis=1):
+    
+    def total_diversity(y,
+                        axis):
+        
+        return np.any(y > 1e-4, axis= 1 - axis).sum()/y.shape[axis]
+    
+    if axis == 0:
+        
+        return {'phiR_overtime' : [total_diversity(abundance[M:, :],
+                                                   axis)
+                                   for abundance in abundances],
+                'phiN_overtime' : [total_diversity(abundance[:M, :],
+                                                   axis)
+                                   for abundance in abundances]}
+
+    
+    elif axis == 1:
+        
+        return {'phiR_overtime' : [total_diversity(abundance[:, M:],
+                                                   axis)
+                                   for abundance in abundances],
+                'phiN_overtime' : [total_diversity(abundance[:, :M],
+                                                   axis)
+                                   for abundance in abundances]}
+
+    
+#def cosine_distance_matrix(arrays):
+    
+#    n = len(arrays)
+#    indices_i, indices_j = np.triu_indices(n) #,
+                                           #k=1)
+
+#    distance_vals = np.array([mean_cosine_distance(arrays[i],
+#                                                   arrays[j])
+#                              for i, j in zip(indices_i,
+#                                              indices_j)])
+
+#    distances = np.zeros((n, n))
+#    distances[indices_i, indices_j] = distance_vals
+#    distances[indices_j, indices_i] = distance_vals  
+    
+#    return distances 
+
 #def n_community_states(dist_sims,
 #                       method="naive"):
      
@@ -731,51 +772,3 @@ def mean_cosine_distance(array0,
 #            unique_states = len(np.unique(labels))
     
 #    return unique_states
-
-def n_community_states(E,
-                       threshold=0.05):
-
-    E = np.clip(np.nan_to_num(E, nan=1e5), 0, None)
-    np.fill_diagonal(E, 0)
-
-    Z = linkage(squareform(E, checks=False), method='average')
-    labels = fcluster(Z,
-                      t=threshold,
-                      criterion='distance')
-    
-    unique_states = len(np.unique(labels))
-
-    return unique_states
-
-def total_community_diversity(M, 
-                              abundances,
-                              axis=1):
-    
-    def total_diversity(y,
-                        axis):
-        
-        return np.any(y > 1e-4, axis=axis).sum()/y.shape[0]
-    
-    if axis == 0:
-        
-        return {'phiR_overtime' : [total_diversity(abundance[M:, :],
-                                                   axis)
-                                   for abundance in abundances],
-                'phiN_overtime' : [total_diversity(abundance[:M, :],
-                                                   axis)
-                                   for abundance in abundances]}
-
-    
-    elif axis == 1:
-        
-        return {'phiR_overtime' : [total_diversity(abundance[:, M:],
-                                                   axis)
-                                   for abundance in abundances],
-                'phiN_overtime' : [total_diversity(abundance[:, :M],
-                                                   axis)
-                                   for abundance in abundances]}
-
-    
-    
-
-
