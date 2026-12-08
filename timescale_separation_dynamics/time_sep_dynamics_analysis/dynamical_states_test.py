@@ -41,12 +41,22 @@ def dynamical_stats(community,
                                                              within_sim)
     
     n_unique_states = n_community_states(within_between_sim)
-    
+
+    # Two-stage classification (calibrated on community1/community2, M = 50).
+    # Note: within_between_sim[i, j] = |m_i - m_j|^2, where m_i is the
+    # time-averaged unit abundance vector of simulation i, and
+    # within_sim[i] = 1 - |m_i|^2 (per-simulation turnover, in [0, 1)).
+    # Both are dimensionless, so the turnover threshold does not need M-scaling.
+    fixed_point_stats = n_fixed_point_states(within_between_sim,
+                                             within_sim,
+                                             abundances,
+                                             community.no_species)
+
     turnover_stats = dict(community_turnover = np.mean(within_sim),
                           distance_between_sims = \
                               np.mean(within_between_sim[~np.eye(within_between_sim.shape[0],
                                                                  dtype=bool)]),
-                              n_unique_states = n_unique_states)
+                              n_unique_states = n_unique_states) | fixed_point_stats
     
     cumulative_diversity = total_community_diversity(community.no_resources,
                                                      abundances)
@@ -55,7 +65,63 @@ def dynamical_stats(community,
                               mean_phiN_cum = np.mean(cumulative_diversity['phiN_overtime']))
     
     return turnover_stats | mean_cum_diversity
-    
+
+def n_fixed_point_states(E,
+                         within_sim,
+                         abundances,
+                         S,
+                         turnover_threshold = 0.1,
+                         c_state = 0.5,
+                         survival_threshold = 1e-4):
+
+    '''
+
+    Stage 1: a simulation is "dynamic" if its own turnover (within_sim) exceeds
+    turnover_threshold. Chaotic sims have turnover ~0.3-0.7, settled sims
+    < ~0.06 (slowly-relaxing) and usually < 1e-4 (fixed points).
+
+    Stage 2: only settled simulations are clustered. Two distinct fixed points
+    that differ in one of n surviving species have E ~ 2/n, so the clustering
+    threshold is c_state / n, with n the median number of surviving species
+    (approx. phi_N * M). This is the M-normalisation.
+
+    Dynamic simulations are NOT clustered: over a finite window their
+    time-averages do not converge, so they spuriously look like many states.
+
+    '''
+
+    dynamic = within_sim > turnover_threshold
+    settled = ~dynamic
+    n_settled = settled.sum()
+
+    if n_settled == 0:
+
+        n_fixed = 0
+        threshold = np.nan
+
+    else:
+
+        n_survivors = np.median([np.sum(abundance[-1, :S] > survival_threshold)
+                                 for abundance, s in zip(abundances, settled)
+                                 if s])
+        threshold = c_state / max(n_survivors, 1)
+
+        n_fixed = 1 if n_settled == 1 else \
+            n_community_states(E[np.ix_(settled, settled)], threshold)
+
+    frac_dynamic = dynamic.mean()
+
+    if n_fixed >= 2 and frac_dynamic > 0: regime = 'multistable + dynamic'
+    elif n_fixed >= 2: regime = 'multistable'
+    elif frac_dynamic >= 0.5 and n_fixed == 0: regime = 'chaotic'
+    elif frac_dynamic > 0: regime = 'single state + dynamic'
+    else: regime = 'single stable state'
+
+    return dict(frac_dynamic = frac_dynamic,
+                n_fixed_states = n_fixed,
+                fixed_state_threshold = threshold,
+                regime = regime)
+
 def norm_similarity_between_simulations(dist_sims, 
                                         within_sim):
     
@@ -192,6 +258,7 @@ def community1():
         
     plt.show()
 
+    community.ODE_sols = multistab_sims
     print(dynamical_stats(community))
 
     # WITH EPSILON = 1, communities should exhibit chaos   
@@ -214,6 +281,7 @@ def community1():
         
     plt.show()
 
+    community.ODE_sols = chaotic_sims
     print(dynamical_stats(community))
 
 community1()
@@ -265,6 +333,7 @@ def community2():
         
     plt.show()
     
+    community.ODE_sols = multistab_sims
     print(dynamical_stats(community))
     
     # WITH EPSILON = 1, communities should exhibit chaos   
@@ -287,6 +356,7 @@ def community2():
         
     plt.show()
     
+    community.ODE_sols = chaotic_sims
     print(dynamical_stats(community))
     
 community2()   
