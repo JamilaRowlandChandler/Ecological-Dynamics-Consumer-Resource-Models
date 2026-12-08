@@ -48,30 +48,23 @@ def dynamical_stats(community,
     within_between_sim = norm_similarity_between_simulations(dist_sims, 
                                                              within_sim)
     
-    n_unique_states = n_community_states(within_between_sim)
-
-    # Two-stage classification.
-    # Note: within_between_sim[i, j] = |m_i - m_j|^2, where m_i is the
-    # time-averaged unit abundance vector of simulation i, and
-    # within_sim[i] = 1 - |m_i|^2 (per-simulation turnover, in [0, 1)).
     fixed_point_stats = n_fixed_point_states(within_between_sim,
                                              np.asarray(leading_eigenvalues),
                                              abundances,
                                              community.no_species)
+    
+    cumulative_diversity = total_community_diversity(community.no_resources,
+                                                     abundances)
 
     turnover_stats = dict(community_turnover = np.mean(within_sim),
                           distance_between_sims = \
                               np.mean(within_between_sim[~np.eye(within_between_sim.shape[0],
                                                                  dtype=bool)]),
-                              n_unique_states = n_unique_states) | fixed_point_stats
+                          mean_phiR_cum = np.mean(cumulative_diversity['phiR_overtime']),
+                          mean_phiN_cum = np.mean(cumulative_diversity['phiN_overtime'])
+                          ) | fixed_point_stats
     
-    cumulative_diversity = total_community_diversity(community.no_resources,
-                                                     abundances)
-    
-    mean_cum_diversity = dict(mean_phiR_cum = np.mean(cumulative_diversity['phiR_overtime']),
-                              mean_phiN_cum = np.mean(cumulative_diversity['phiN_overtime']))
-    
-    return turnover_stats | mean_cum_diversity
+    return turnover_stats
 
 def n_fixed_point_states(E,
                          leading_eigenvalues,
@@ -83,19 +76,14 @@ def n_fixed_point_states(E,
     '''
 
     Stage 1: a simulation is "settled" (at a stable fixed point) if the
-    leading eigenvalue of the Jacobian at its final state is negative. This
-    is a sign test, so there is no turnover cut-off. A positive leading
-    eigenvalue means something is still growing: the simulation is either
-    still converging, near a saddle, or chaotic - these cannot be told apart
-    from one time point, so they are grouped as "unsettled".
-    (For absent species the Jacobian diagonal is their invasion growth rate,
-    so an invadable state has a positive leading eigenvalue.)
+    leading eigenvalue of the Jacobian at its final state is negative,
+    and "unsettled" otherwise.
 
     Stage 2: only settled simulations are clustered. Two distinct fixed points
     that differ in one of n surviving species have E ~ 2/n, so the clustering
     threshold is c_state / n, with n the median number of surviving species
     (approx. phi_N * M). This is the M-normalisation.
-
+    
     Unsettled simulations are NOT clustered: over a finite window their
     time-averages do not converge, so they spuriously look like many states.
 
@@ -116,7 +104,10 @@ def n_fixed_point_states(E,
     if n_settled == 0:
 
         n_fixed = 0
-        threshold = np.nan
+    
+    elif n_settled == 1:
+        
+        n_fixed = 1
 
     else:
 
@@ -125,36 +116,20 @@ def n_fixed_point_states(E,
                                  if s])
         threshold = c_state / max(n_survivors, 1)
 
-        if n_settled == 1:
+        labels = community_state_labels(E[np.ix_(settled, settled)],
+                                        threshold)
+        n_fixed = len(np.unique(labels))
 
-            n_fixed = 1
-
-        else:
-
-            labels = community_state_labels(E[np.ix_(settled, settled)],
-                                            threshold)
-            n_fixed = len(np.unique(labels))
-
-            _, basin_sizes = np.unique(labels, return_counts=True)
-            n_pairs = n_settled * (n_settled - 1) / 2
-            n_same_pairs = np.sum(basin_sizes * (basin_sizes - 1) / 2)
-            p_different = 1 - n_same_pairs / n_pairs
+        _, basin_sizes = np.unique(labels, return_counts=True)
+        n_pairs = n_settled * (n_settled - 1) / 2
+        n_same_pairs = np.sum(basin_sizes * (basin_sizes - 1) / 2)
+        p_different = 1 - n_same_pairs / n_pairs
 
     frac_unsettled = unsettled.mean()
 
-    # 'unsettled' does not distinguish chaos from slow convergence, so no
-    # regime is labelled 'chaotic' here.
-    if n_fixed >= 2 and frac_unsettled > 0: regime = 'multistable + unsettled'
-    elif n_fixed >= 2: regime = 'multistable'
-    elif n_fixed == 1 and frac_unsettled > 0: regime = 'single state + unsettled'
-    elif n_fixed == 1: regime = 'single stable state'
-    else: regime = 'no stable fixed point reached'
-
     return dict(frac_unsettled = frac_unsettled,
                 n_fixed_states = n_fixed,
-                p_different = p_different,
-                fixed_state_threshold = threshold,
-                regime = regime)
+                p_different = p_different)
 
 def norm_similarity_between_simulations(dist_sims, 
                                         within_sim):
@@ -201,15 +176,6 @@ def mean_cosine_distance(array0,
                              metric='cosine')
     
     return np.nanmean(cosine_array) 
-
-def n_community_states(E,
-                       threshold=0.05):
-
-    labels = community_state_labels(E, threshold)
-
-    unique_states = len(np.unique(labels))
-
-    return unique_states
 
 def community_state_labels(E,
                            threshold=0.05):
@@ -304,7 +270,8 @@ def community1():
     plt.show()
 
     community.ODE_sols = multistab_sims
-    # leading Jacobian eigenvalue at each simulation's final state
+    # leading Jacobian eigenvalue at each simulation's final state 
+    
     leading_eigs = np.array([eigenspectrum(community, sol.y[:, -1])['leading_val'].real
                              for sol in multistab_sims])
     print(dynamical_stats(community, leading_eigs))

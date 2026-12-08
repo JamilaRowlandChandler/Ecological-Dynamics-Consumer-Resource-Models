@@ -209,7 +209,7 @@ CRM_timescale_separation(CRM_directory = "M_vs_mu_c",
 
 epsilons = np.arange(0.3, 1.1, 0.2)
 
-CRM_timescale_separation(CRM_directory = "M_vs_mu_c",
+CRM_timescale_separation(CRM_directory = "M_mu_c_250",
                          CRM_ts_directory = "CRM_TS/small_separation",
                          epsilons = epsilons,
                          resource_pool_sizes = np.arange(50, 275, 25),

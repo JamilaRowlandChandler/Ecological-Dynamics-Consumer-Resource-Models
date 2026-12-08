@@ -19,6 +19,7 @@ from pathlib import Path
 import signal
 import traceback
 from contextlib import contextmanager
+from time import time
 
 # %%
 
@@ -29,12 +30,13 @@ TIMESCALE_DIR = HERE.parents[1]            # timescale_separation_dynamics
 REPO_ROOT = HERE.parents[2]               # repo root
 REPO_DATA_ROOT = HERE.parents[3]
 
-DATA_DIR = str(REPO_DATA_ROOT / "data" / "timescale_separation")
+DATA_DIR = str(REPO_DATA_ROOT / "data" / "timescale_separation") 
+#"C:/Users/jamil/Documents/PhD/Data/timescale_separation" 
 SAVE_DATA_DIR = DATA_DIR + "/turnover_multistability"
 
 sys.path.insert(0, str(REPO_ROOT / "consumer_resource_modules"))
 from models import Consumer_Resource_Model
-from community_level_properties import dynamical_stats
+from community_level_properties import dynamical_stats, max_le
 
 sys.path.insert(0, str(REPO_ROOT / "external_resource_stability"))
 from complete_simulation_functions_cluster import SimulationError, simulate_or_raise
@@ -110,7 +112,7 @@ def separate_parameter_timescales(base_community : Literal["SL_CRM"],
 def timescale_dynamics(parameters : dict,
                        fast_variable : Literal["resources",
                                                "species"],
-                       n_states : int = 25) -> any:
+                       n_states : int = 100) -> any:
       
     M = parameters['no_resources']
     
@@ -151,22 +153,28 @@ def timescale_dynamics(parameters : dict,
         community.timescale_separation(epsilon_s = epsilon)
         
     # run simulations from randomly generated initial abundances
+    
     simulate_or_raise(community,
                       7000,
                       n_states)
     
-    #community.simulate_community(t_end = 7000,
-    #                             no_init_cond = n_states)
+    max_les = np.array([max_le(community,
+                               sol.y[:, -1],
+                               T = 1000,
+                               perturbation = 1e-6)
+                        for sol in community.ODE_sols])
     
-    dynamical_statistics = dynamical_stats(community)
+    dynamical_statistics = dynamical_stats(community,
+                                           max_les)
     
-    return dynamical_statistics
+    return dynamical_statistics | dict(mean_max_le = np.nanmean(max_les))
 
+# %%
 
 def timescale_dynamics_safe(parameters,
                             fast_variable,
                             timeout=600,
-                            n_states=25):
+                            n_states=100):
     
     idx = parameters["idx"]
     M = parameters['no_resources']
@@ -197,7 +205,8 @@ def timescale_dynamics_safe(parameters,
                  'distance_between_sims',
                  'n_unique_states',
                  'mean_phiR_cum',
-                 'mean_phiN_cum']
+                 'mean_phiN_cum',
+                 'mean_max_le']
 
 
     try:
@@ -206,7 +215,7 @@ def timescale_dynamics_safe(parameters,
             result = timescale_dynamics(parameters,
                                         fast_variable,
                                         n_states)
-        
+            
         return base | result
 
     except SimulationTimeout:
