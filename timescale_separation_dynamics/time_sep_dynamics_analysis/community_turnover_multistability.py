@@ -292,7 +292,7 @@ if __name__ == "__main__":
 
     epsilons = 10.0**np.arange(-5.0, 1.0, 1.0)
     
-    dynamics = CRM_timescale_dynamics(CRM_directory = "M_vs_mu_c",
+    dynamics = CRM_timescale_dynamics(CRM_directory = "M_mu_c_250",
                                       epsilons = epsilons,
                                       task_id = task_id,
                                       n_tasks = n_tasks)
