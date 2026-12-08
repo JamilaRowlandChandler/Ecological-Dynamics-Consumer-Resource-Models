@@ -24,12 +24,20 @@ REPO_ROOT = HERE.parents[2]
 
 sys.path.insert(0, str(REPO_ROOT / "consumer_resource_modules"))
 from models import Consumer_Resource_Model
+from community_level_properties import eigenspectrum
 #from community_level_properties import dynamical_stats
 
 # %%
 
-def dynamical_stats(community, 
+def dynamical_stats(community,
+                    leading_eigenvalues,
                     timewindow : list(int, int) = [150, -1]):
+
+    '''
+    leading_eigenvalues : array, one per simulation in community.ODE_sols.
+        Real part of the leading Jacobian eigenvalue at each simulation's
+        final state, from eigenspectrum(). Computed outside this function.
+    '''
     
     abundances = [sol.y[:, timewindow[0]:timewindow[1]].T
                   for sol in community.ODE_sols]
@@ -42,13 +50,12 @@ def dynamical_stats(community,
     
     n_unique_states = n_community_states(within_between_sim)
 
-    # Two-stage classification (calibrated on community1/community2, M = 50).
+    # Two-stage classification.
     # Note: within_between_sim[i, j] = |m_i - m_j|^2, where m_i is the
     # time-averaged unit abundance vector of simulation i, and
     # within_sim[i] = 1 - |m_i|^2 (per-simulation turnover, in [0, 1)).
-    # Both are dimensionless, so the turnover threshold does not need M-scaling.
     fixed_point_stats = n_fixed_point_states(within_between_sim,
-                                             within_sim,
+                                             np.asarray(leading_eigenvalues),
                                              abundances,
                                              community.no_species)
 
@@ -67,25 +74,29 @@ def dynamical_stats(community,
     return turnover_stats | mean_cum_diversity
 
 def n_fixed_point_states(E,
-                         within_sim,
+                         leading_eigenvalues,
                          abundances,
                          S,
-                         turnover_threshold = 0.1,
                          c_state = 0.5,
                          survival_threshold = 1e-4):
 
     '''
 
-    Stage 1: a simulation is "dynamic" if its own turnover (within_sim) exceeds
-    turnover_threshold. Chaotic sims have turnover ~0.3-0.7, settled sims
-    < ~0.06 (slowly-relaxing) and usually < 1e-4 (fixed points).
+    Stage 1: a simulation is "settled" (at a stable fixed point) if the
+    leading eigenvalue of the Jacobian at its final state is negative. This
+    is a sign test, so there is no turnover cut-off. A positive leading
+    eigenvalue means something is still growing: the simulation is either
+    still converging, near a saddle, or chaotic - these cannot be told apart
+    from one time point, so they are grouped as "unsettled".
+    (For absent species the Jacobian diagonal is their invasion growth rate,
+    so an invadable state has a positive leading eigenvalue.)
 
     Stage 2: only settled simulations are clustered. Two distinct fixed points
     that differ in one of n surviving species have E ~ 2/n, so the clustering
     threshold is c_state / n, with n the median number of surviving species
     (approx. phi_N * M). This is the M-normalisation.
 
-    Dynamic simulations are NOT clustered: over a finite window their
+    Unsettled simulations are NOT clustered: over a finite window their
     time-averages do not converge, so they spuriously look like many states.
 
     p_different: probability that two randomly chosen settled simulations end
@@ -97,8 +108,8 @@ def n_fixed_point_states(E,
 
     '''
 
-    dynamic = within_sim > turnover_threshold
-    settled = ~dynamic
+    settled = leading_eigenvalues < 0
+    unsettled = ~settled
     n_settled = settled.sum()
     p_different = np.nan
 
@@ -129,15 +140,17 @@ def n_fixed_point_states(E,
             n_same_pairs = np.sum(basin_sizes * (basin_sizes - 1) / 2)
             p_different = 1 - n_same_pairs / n_pairs
 
-    frac_dynamic = dynamic.mean()
+    frac_unsettled = unsettled.mean()
 
-    if n_fixed >= 2 and frac_dynamic > 0: regime = 'multistable + dynamic'
+    # 'unsettled' does not distinguish chaos from slow convergence, so no
+    # regime is labelled 'chaotic' here.
+    if n_fixed >= 2 and frac_unsettled > 0: regime = 'multistable + unsettled'
     elif n_fixed >= 2: regime = 'multistable'
-    elif frac_dynamic >= 0.5 and n_fixed == 0: regime = 'chaotic'
-    elif frac_dynamic > 0: regime = 'single state + dynamic'
-    else: regime = 'single stable state'
+    elif n_fixed == 1 and frac_unsettled > 0: regime = 'single state + unsettled'
+    elif n_fixed == 1: regime = 'single stable state'
+    else: regime = 'no stable fixed point reached'
 
-    return dict(frac_dynamic = frac_dynamic,
+    return dict(frac_unsettled = frac_unsettled,
                 n_fixed_states = n_fixed,
                 p_different = p_different,
                 fixed_state_threshold = threshold,
@@ -291,7 +304,10 @@ def community1():
     plt.show()
 
     community.ODE_sols = multistab_sims
-    print(dynamical_stats(community))
+    # leading Jacobian eigenvalue at each simulation's final state
+    leading_eigs = np.array([eigenspectrum(community, sol.y[:, -1])['leading_val'].real
+                             for sol in multistab_sims])
+    print(dynamical_stats(community, leading_eigs))
 
     # WITH EPSILON = 1, communities should exhibit chaos   
     community.timescale_separation(epsilon_r = epsilons[1])
@@ -314,7 +330,10 @@ def community1():
     plt.show()
 
     community.ODE_sols = chaotic_sims
-    print(dynamical_stats(community))
+    # leading Jacobian eigenvalue at each simulation's final state
+    leading_eigs = np.array([eigenspectrum(community, sol.y[:, -1])['leading_val'].real
+                             for sol in chaotic_sims])
+    print(dynamical_stats(community, leading_eigs))
 
 community1()
 
@@ -366,7 +385,10 @@ def community2():
     plt.show()
     
     community.ODE_sols = multistab_sims
-    print(dynamical_stats(community))
+    # leading Jacobian eigenvalue at each simulation's final state
+    leading_eigs = np.array([eigenspectrum(community, sol.y[:, -1])['leading_val'].real
+                             for sol in multistab_sims])
+    print(dynamical_stats(community, leading_eigs))
     
     # WITH EPSILON = 1, communities should exhibit chaos   
     community.timescale_separation(epsilon_r = epsilons[1])
@@ -389,7 +411,10 @@ def community2():
     plt.show()
     
     community.ODE_sols = chaotic_sims
-    print(dynamical_stats(community))
+    # leading Jacobian eigenvalue at each simulation's final state
+    leading_eigs = np.array([eigenspectrum(community, sol.y[:, -1])['leading_val'].real
+                             for sol in chaotic_sims])
+    print(dynamical_stats(community, leading_eigs))
     
 community2()   
     
