@@ -88,11 +88,19 @@ def n_fixed_point_states(E,
     Dynamic simulations are NOT clustered: over a finite window their
     time-averages do not converge, so they spuriously look like many states.
 
+    p_different: probability that two randomly chosen settled simulations end
+    at different fixed points, i.e. 1 - sum_k p_k^2 over basin fractions p_k
+    (Gini-Simpson index of the basins). Estimated as the fraction of pairs of
+    settled simulations in different clusters, so its expected value does not
+    depend on the number of simulations (unlike n_fixed_states, which grows
+    as more rare basins are found). NaN if fewer than 2 settled simulations.
+
     '''
 
     dynamic = within_sim > turnover_threshold
     settled = ~dynamic
     n_settled = settled.sum()
+    p_different = np.nan
 
     if n_settled == 0:
 
@@ -106,8 +114,20 @@ def n_fixed_point_states(E,
                                  if s])
         threshold = c_state / max(n_survivors, 1)
 
-        n_fixed = 1 if n_settled == 1 else \
-            n_community_states(E[np.ix_(settled, settled)], threshold)
+        if n_settled == 1:
+
+            n_fixed = 1
+
+        else:
+
+            labels = community_state_labels(E[np.ix_(settled, settled)],
+                                            threshold)
+            n_fixed = len(np.unique(labels))
+
+            _, basin_sizes = np.unique(labels, return_counts=True)
+            n_pairs = n_settled * (n_settled - 1) / 2
+            n_same_pairs = np.sum(basin_sizes * (basin_sizes - 1) / 2)
+            p_different = 1 - n_same_pairs / n_pairs
 
     frac_dynamic = dynamic.mean()
 
@@ -119,6 +139,7 @@ def n_fixed_point_states(E,
 
     return dict(frac_dynamic = frac_dynamic,
                 n_fixed_states = n_fixed,
+                p_different = p_different,
                 fixed_state_threshold = threshold,
                 regime = regime)
 
@@ -171,6 +192,19 @@ def mean_cosine_distance(array0,
 def n_community_states(E,
                        threshold=0.05):
 
+    labels = community_state_labels(E, threshold)
+
+    unique_states = len(np.unique(labels))
+
+    return unique_states
+
+def community_state_labels(E,
+                           threshold=0.05):
+
+    '''
+    Cluster label for each simulation (same clustering as n_community_states).
+    '''
+
     E = np.clip(np.nan_to_num(E, nan=1e5), 0, None)
     np.fill_diagonal(E, 0)
 
@@ -178,10 +212,8 @@ def n_community_states(E,
     labels = fcluster(Z,
                       t=threshold,
                       criterion='distance')
-    
-    unique_states = len(np.unique(labels))
 
-    return unique_states
+    return labels
 
 def total_community_diversity(M, 
                               abundances,
