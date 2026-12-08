@@ -173,7 +173,7 @@ def timescale_dynamics(parameters : dict,
 
 def timescale_dynamics_safe(parameters,
                             fast_variable,
-                            timeout=600,
+                            timeout=4800,
                             n_states=100):
     
     idx = parameters["idx"]
