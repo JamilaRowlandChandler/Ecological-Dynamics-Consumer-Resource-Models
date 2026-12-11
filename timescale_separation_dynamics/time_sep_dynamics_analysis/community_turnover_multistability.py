@@ -164,11 +164,11 @@ def timescale_dynamics(parameters : dict,
                                perturbation = 1e-6)
                         for sol in community.ODE_sols])
     
+    # one dict (row) per simulation, each including that simulation's max_le
     dynamical_statistics = dynamical_stats(community,
                                            max_les)
-    
-    return dynamical_statistics | dict(mean_max_le = np.mean(np.nan_to_num(max_les,
-                                                                           nan=1.0)))
+
+    return dynamical_statistics
 
 # %%
 
@@ -202,24 +202,30 @@ def timescale_dynamics_safe(parameters,
                 mu_y = mu_y,
                 sigma_y = sigma_y) | epsilon_dict 
     
-    stat_keys = ['temporal_stability',
+    # columns returned by dynamical_stats, filled with NaN if the community fails
+    stat_keys = ['simulation',
+                 'max_le',
+                 'settled',
+                 'fixed_state',
+                 'temporal_stability',
                  'community_turnover',
-                 'mean_phiR_cum',
-                 'mean_phiN_cum',
+                 'distance_between_sims',
+                 'phiR_cum',
+                 'phiN_cum',
                  'frac_unsettled',
                  'n_fixed_states',
-                 'p_different'
-                 'mean_max_le']
+                 'p_different']
 
 
     try:
         with time_limit(timeout):
-            
+
             result = timescale_dynamics(parameters,
                                         fast_variable,
                                         n_states)
-            
-        return base | result
+
+        # one row per simulation, each tagged with the community idx and parameters
+        return [base | row | dict(status = 'ok') for row in result]
 
     except SimulationTimeout:
         status = 'timeout'
@@ -231,7 +237,8 @@ def timescale_dynamics_safe(parameters,
         status = f'error: {type(error).__name__}'
         traceback.print_exc()
 
-    return base | dict.fromkeys(stat_keys, np.nan)
+    # a single row for the failed community
+    return [base | dict.fromkeys(stat_keys, np.nan) | dict(status = status)]
 
 # %%
 
@@ -277,7 +284,10 @@ def CRM_timescale_dynamics(CRM_directory : str,
                                             position = 0,
                                             total = len(parameters_chunk))]
     
-    dynamics_df = pd.DataFrame(dynamics_list)
+    # each community gives a list of rows (one per simulation): flatten them
+    dynamics_df = pd.DataFrame([row
+                                for community_rows in dynamics_list
+                                for row in community_rows])
     
     if not os.path.exists(SAVE_DATA_DIR):
         
@@ -293,7 +303,7 @@ if __name__ == "__main__":
     task_id = int(sys.argv[1])  
     n_tasks = int(sys.argv[2])
 
-    epsilons = 10.0**np.arange(-5.0, 1.0, 1.0)
+    epsilons = 10.0**np.linspace(-2.0, 0.0, 9)
     
     dynamics = CRM_timescale_dynamics(CRM_directory = "M_vs_mu_c",
                                       epsilons = epsilons,

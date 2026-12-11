@@ -615,47 +615,79 @@ def pool_vec_magnitude(vector,
 # %%
 
 def dynamical_stats(community,
-                    leading_eigenvalues,
-                    timewindow : list(int, int) = [150, -1]):
+                    max_les,
+                    timewindow : list[int] = [150, -1]):
 
     '''
-    leading_eigenvalues : array, one per simulation in community.ODE_sols.
-        Real part of the leading Jacobian eigenvalue at each simulation's
-        final state, from eigenspectrum(). Computed outside this function.
+    max_les : array, one per simulation in community.ODE_sols.
+        Maximum Lyapunov exponent of each simulation, from max_le().
+        Computed outside this function. A simulation is "settled" if its
+        exponent is negative; NaN counts as unsettled.
+
+    Returns a list with one dict (row) per simulation, in the order of
+    community.ODE_sols, ready for pd.DataFrame(rows).
+
+    Per-simulation columns:
+        simulation, max_le, settled, fixed_state (cluster label of settled
+        simulations, NaN if unsettled), temporal_stability (mean CV over
+        time, averaged over species and resources), community_turnover,
+        distance_between_sims (mean distance to every other simulation),
+        phiR_cum, phiN_cum
+    Community-level columns (same value repeated on every row):
+        frac_unsettled, n_fixed_states, p_different
     '''
-    
+
     abundances = [sol.y[:, timewindow[0]:timewindow[1]].T
                   for sol in community.ODE_sols]
-    
-    temporal_stability = coefficient_variation(abundances)
-    
+
+    n_sims = len(abundances)
+    max_les = np.asarray(max_les, dtype=float)
+
+    # (n_sims, n_vars) CV of each species/resource over time -> one value per simulation
+    temporal_stability = np.mean(coefficient_variation(abundances), axis=1)
+
     dist_sims = cosine_distance_matrix(abundances)
     within_sim = np.round(np.diagonal(dist_sims), 6)
-    
-    within_between_sim = norm_similarity_between_simulations(dist_sims, 
+
+    within_between_sim = norm_similarity_between_simulations(dist_sims,
                                                              within_sim)
-    
+
+    # mean distance from each simulation to every other simulation
+    # (diagonal of within_between_sim is 0)
+    if n_sims > 1:
+
+        distance_between_sims = within_between_sim.sum(axis=1) / (n_sims - 1)
+
+    else:
+
+        distance_between_sims = np.full(n_sims, np.nan)
+
     fixed_point_stats = n_fixed_point_states(within_between_sim,
-                                             np.asarray(leading_eigenvalues),
+                                             max_les,
                                              abundances,
                                              community.no_species)
-    
+
+    fixed_state_labels = fixed_point_stats.pop('fixed_state_labels')
+
     cumulative_diversity = total_community_diversity(community.no_resources,
                                                      abundances)
 
-    turnover_stats = dict(temporal_stability = np.mean(temporal_stability),
-                          community_turnover = np.mean(within_sim),
-                          distance_between_sims = \
-                              np.mean(within_between_sim[~np.eye(within_between_sim.shape[0],
-                                                                 dtype=bool)]),
-                          mean_phiR_cum = np.mean(cumulative_diversity['phiR_overtime']),
-                          mean_phiN_cum = np.mean(cumulative_diversity['phiN_overtime'])
-                          ) | fixed_point_stats
-    
-    return turnover_stats
+    rows = [dict(simulation = i,
+                 max_le = max_les[i],
+                 settled = bool(max_les[i] < 0),
+                 fixed_state = fixed_state_labels[i],
+                 temporal_stability = temporal_stability[i],
+                 community_turnover = within_sim[i],
+                 distance_between_sims = distance_between_sims[i],
+                 phiR_cum = cumulative_diversity['phiR_overtime'][i],
+                 phiN_cum = cumulative_diversity['phiN_overtime'][i]
+                 ) | fixed_point_stats
+            for i in range(n_sims)]
+
+    return rows
 
 def n_fixed_point_states(E,
-                         leading_eigenvalues,
+                         max_les,
                          abundances,
                          S,
                          c_state = 0.5,
@@ -663,9 +695,9 @@ def n_fixed_point_states(E,
 
     '''
 
-    Stage 1: a simulation is "settled" (at a stable fixed point) if the
-    leading eigenvalue of the Jacobian at its final state is negative,
-    and "unsettled" otherwise.
+    Stage 1: a simulation is "settled" (at a stable fixed point) if its
+    maximum Lyapunov exponent is negative, and "unsettled" otherwise
+    (including NaN exponents).
 
     Stage 2: only settled simulations are clustered. Two distinct fixed points
     that differ in one of n surviving species have E ~ 2/n, so the clustering
@@ -682,20 +714,25 @@ def n_fixed_point_states(E,
     depend on the number of simulations (unlike n_fixed_states, which grows
     as more rare basins are found). NaN if fewer than 2 settled simulations.
 
+    fixed_state_labels: per simulation, the label (1, 2, ...) of the fixed
+    point a settled simulation reached; NaN for unsettled simulations.
+
     '''
 
-    settled = leading_eigenvalues < 0
+    settled = max_les < 0
     unsettled = ~settled
     n_settled = settled.sum()
     p_different = np.nan
+    fixed_state_labels = np.full(len(max_les), np.nan)
 
     if n_settled == 0:
 
         n_fixed = 0
-    
+
     elif n_settled == 1:
-        
+
         n_fixed = 1
+        fixed_state_labels[settled] = 1
 
     else:
 
@@ -707,6 +744,7 @@ def n_fixed_point_states(E,
         labels = community_state_labels(E[np.ix_(settled, settled)],
                                         threshold)
         n_fixed = len(np.unique(labels))
+        fixed_state_labels[settled] = labels
 
         _, basin_sizes = np.unique(labels, return_counts=True)
         n_pairs = n_settled * (n_settled - 1) / 2
@@ -717,7 +755,8 @@ def n_fixed_point_states(E,
 
     return dict(frac_unsettled = frac_unsettled,
                 n_fixed_states = n_fixed,
-                p_different = p_different)
+                p_different = p_different,
+                fixed_state_labels = fixed_state_labels)
 
 def norm_similarity_between_simulations(dist_sims, 
                                         within_sim):
