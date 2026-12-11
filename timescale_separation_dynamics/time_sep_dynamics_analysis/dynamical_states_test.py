@@ -31,7 +31,7 @@ from community_level_properties import eigenspectrum
 
 def dynamical_stats(community,
                     leading_eigenvalues,
-                    timewindow : list(int, int) = [150, -1]):
+                    timewindow : list[int] = [150, -1]):
 
     '''
     leading_eigenvalues : array, one per simulation in community.ODE_sols.
@@ -41,6 +41,8 @@ def dynamical_stats(community,
     
     abundances = [sol.y[:, timewindow[0]:timewindow[1]].T
                   for sol in community.ODE_sols]
+    
+    temporal_stability = coefficient_variation(abundances)
     
     dist_sims = cosine_distance_matrix(abundances)
     within_sim = np.round(np.diagonal(dist_sims), 6)
@@ -56,7 +58,8 @@ def dynamical_stats(community,
     cumulative_diversity = total_community_diversity(community.no_resources,
                                                      abundances)
 
-    turnover_stats = dict(community_turnover = np.mean(within_sim),
+    turnover_stats = dict(temporal_stability = np.mean(temporal_stability),
+                          community_turnover = np.mean(within_sim),
                           distance_between_sims = \
                               np.mean(within_between_sim[~np.eye(within_between_sim.shape[0],
                                                                  dtype=bool)]),
@@ -222,6 +225,17 @@ def total_community_diversity(M,
                                                    axis)
                                    for abundance in abundances]}
     
+def coefficient_variation(abundances,
+                          axis=0):
+    
+    comb_abundances = np.stack(abundances)
+    
+    with np.errstate(invalid='ignore', divide='ignore'):
+        
+        return np.std(comb_abundances,
+                      axis=axis + 1) / np.mean(comb_abundances,
+                                               axis=axis + 1)
+    
 # %%
 
 def community1():
@@ -384,4 +398,74 @@ def community2():
     print(dynamical_stats(community, leading_eigs))
     
 community2()   
+
+# %%
+
+def community3():
     
+    M = 50
+
+    mu = 145.0
+    sigma = 3.0
+    rho = 0.4
+    epsilons = [1e-5, 1]
+    n_states = 1
+
+    community = Consumer_Resource_Model("Self-limiting resource supply",
+                                        M,
+                                        M)
+
+    community.growth_consumption_rates('coupled by rho',
+                                       mu_c = mu/M,
+                                       sigma_c = sigma/np.sqrt(M),
+                                       mu_g = mu/M,
+                                       sigma_g = sigma/np.sqrt(M),
+                                       rho = rho)
+    community.model_specific_rates()
+
+    # WITH EPSILON = 1E-5, communities should exhibit multistability
+    community.timescale_separation(epsilon_r = epsilons[0])
+        
+
+    multistab_sims = community.simulate_community(t_end = 7000,
+                                                  no_init_cond = n_states,
+                                                  assign = False)
+    
+    fig, axs = plt.subplots(1, 1, 
+                            sharex=True,
+                            sharey=True,
+                            layout="constrained")
+
+    axs.plot(multistab_sims[0].t,
+             multistab_sims[0].y[:M, :].T)
+        
+
+    community.ODE_sols = multistab_sims
+    # leading Jacobian eigenvalue at each simulation's final state 
+    
+    leading_eigs = np.array([eigenspectrum(community, sol.y[:, -1])['leading_val'].real
+                             for sol in multistab_sims])
+    print(dynamical_stats(community, leading_eigs))
+
+    # WITH EPSILON = 1, communities should exhibit chaos   
+    community.timescale_separation(epsilon_r = epsilons[1])
+
+    chaotic_sims = community.simulate_community(t_end = 7000,
+                                                no_init_cond = n_states,
+                                                assign = False)
+    
+    fig, axs = plt.subplots(1, 1, 
+                            sharex=True,
+                            sharey=True,
+                            layout="constrained")
+
+    axs.plot(chaotic_sims[0].t,
+             chaotic_sims[0].y[:M, :].T)
+
+    community.ODE_sols = chaotic_sims
+    # leading Jacobian eigenvalue at each simulation's final state
+    leading_eigs = np.array([eigenspectrum(community, sol.y[:, -1])['leading_val'].real
+                             for sol in chaotic_sims])
+    print(dynamical_stats(community, leading_eigs))
+
+community3()

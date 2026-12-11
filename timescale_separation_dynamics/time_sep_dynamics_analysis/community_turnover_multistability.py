@@ -167,13 +167,14 @@ def timescale_dynamics(parameters : dict,
     dynamical_statistics = dynamical_stats(community,
                                            max_les)
     
-    return dynamical_statistics | dict(mean_max_le = np.nanmean(max_les))
+    return dynamical_statistics | dict(mean_max_le = np.mean(np.nan_to_num(max_les,
+                                                                           nan=1.0)))
 
 # %%
 
 def timescale_dynamics_safe(parameters,
                             fast_variable,
-                            timeout=4800,
+                            timeout=6000,
                             n_states=100):
     
     idx = parameters["idx"]
@@ -201,11 +202,13 @@ def timescale_dynamics_safe(parameters,
                 mu_y = mu_y,
                 sigma_y = sigma_y) | epsilon_dict 
     
-    stat_keys = ['community_turnover',
-                 'distance_between_sims',
-                 'n_unique_states',
+    stat_keys = ['temporal_stability',
+                 'community_turnover',
                  'mean_phiR_cum',
                  'mean_phiN_cum',
+                 'frac_unsettled',
+                 'n_fixed_states',
+                 'p_different'
                  'mean_max_le']
 
 
@@ -292,7 +295,7 @@ if __name__ == "__main__":
 
     epsilons = 10.0**np.arange(-5.0, 1.0, 1.0)
     
-    dynamics = CRM_timescale_dynamics(CRM_directory = "M_mu_c_250",
+    dynamics = CRM_timescale_dynamics(CRM_directory = "M_vs_mu_c",
                                       epsilons = epsilons,
                                       task_id = task_id,
                                       n_tasks = n_tasks)

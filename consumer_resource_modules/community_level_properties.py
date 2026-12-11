@@ -627,6 +627,8 @@ def dynamical_stats(community,
     abundances = [sol.y[:, timewindow[0]:timewindow[1]].T
                   for sol in community.ODE_sols]
     
+    temporal_stability = coefficient_variation(abundances)
+    
     dist_sims = cosine_distance_matrix(abundances)
     within_sim = np.round(np.diagonal(dist_sims), 6)
     
@@ -641,7 +643,8 @@ def dynamical_stats(community,
     cumulative_diversity = total_community_diversity(community.no_resources,
                                                      abundances)
 
-    turnover_stats = dict(community_turnover = np.mean(within_sim),
+    turnover_stats = dict(temporal_stability = np.mean(temporal_stability),
+                          community_turnover = np.mean(within_sim),
                           distance_between_sims = \
                               np.mean(within_between_sim[~np.eye(within_between_sim.shape[0],
                                                                  dtype=bool)]),
@@ -806,7 +809,17 @@ def total_community_diversity(M,
                 'phiN_overtime' : [total_diversity(abundance[:, :M],
                                                    axis)
                                    for abundance in abundances]}
-
+    
+def coefficient_variation(abundances,
+                          axis=0):
+    
+    comb_abundances = np.stack(abundances)
+    
+    with np.errstate(invalid='ignore', divide='ignore'):
+        
+        return np.std(comb_abundances,
+                      axis=axis + 1) / np.mean(comb_abundances,
+                                               axis=axis + 1)
     
 #def cosine_distance_matrix(arrays):
     
