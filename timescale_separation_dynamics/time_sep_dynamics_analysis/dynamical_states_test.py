@@ -409,7 +409,7 @@ def community3():
     sigma = 3.0
     rho = 0.4
     epsilons = [1e-5, 1]
-    n_states = 1
+    n_states = 2
 
     community = Consumer_Resource_Model("Self-limiting resource supply",
                                         M,
